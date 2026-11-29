@@ -15,7 +15,12 @@ export const register = async (req, res) => {
         if (existingUser) return res.status(400).json({ message: "User already exists" });
 
         const hashedPassword = await bcrypt.hash(password, 12);
-        const newUser = await User.create({ name, email, password: hashedPassword });
+        const newUser = await User.create({
+            name,
+            email,
+            password: hashedPassword,
+            providers: [{ provider: 'email', providerId: email }]
+        });
 
         const token = jwt.sign({ id: newUser._id }, process.env.JWT_SECRET, { expiresIn: "7d" });
 
@@ -34,6 +39,10 @@ export const login = async (req, res) => {
         const user = await User.findOne({ email });
 
         if (!user) return res.status(404).json({ message: "User not found" });
+
+        if (!user.password) {
+            return res.status(400).json({ message: "This account uses social login. Please use the appropriate provider." });
+        }
 
         const isPasswordCorrect = await bcrypt.compare(password, user.password);
         if (!isPasswordCorrect) return res.status(400).json({ message: "Invalid credentials" });
