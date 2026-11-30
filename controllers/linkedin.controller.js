@@ -2,6 +2,7 @@ import axios from "axios";
 import jwt from "jsonwebtoken";
 import SocialAccount from "../models/socialAccount.model.js";
 import User from "../models/user.model.js";
+import { getLinkedInAccount, withTokenRefresh } from "./linkedin/helpers.js";
 
 
 // =====================================================
@@ -30,7 +31,7 @@ export const connectLinkedIn = (req, res) => {
             response_type: "code",
             client_id: process.env.LINKEDIN_CLIENT_ID,
             redirect_uri: linkedinRedirectUri,
-            scope: "openid profile email w_member_social",
+            scope: "openid profile email w_member_social offline_access",
             state: state
         });
 
@@ -82,7 +83,7 @@ export const linkedInCallback = async (req, res) => {
             }
         );
 
-        const { access_token, expires_in } = tokenResponse.data;
+        const { access_token, refresh_token, expires_in } = tokenResponse.data;
         if (!access_token) {
             const detail = tokenResponse.data?.error_description || tokenResponse.data?.error || "unknown error";
             console.error("LinkedIn token exchange failed:", detail);
@@ -133,6 +134,7 @@ export const linkedInCallback = async (req, res) => {
                 platform: "linkedin",
                 platformUserId: linkedinUser.sub,
                 accessToken: access_token,
+                refreshToken: refresh_token,
                 expiresIn: expires_in,
                 expiresAt: expiresAt,
                 tokenExpiresAt: expiresAt,
@@ -169,228 +171,71 @@ export const linkedInCallback = async (req, res) => {
 export const getLinkedInProfile = async (req, res) => {
 
     try {
+        const result = await withTokenRefresh(req, async (linkedInData) => {
+            const { account, accessToken } = linkedInData;
 
-        console.log(
-            "========== GET LINKEDIN ACCOUNT =========="
-        );
-
-
-        console.log(
-            "TEMP USER ID:",
-            TEMP_USER_ID
-        );
-
-
-        const targetUserId = req.userId?.toString();
-        if (!targetUserId) return res.status(401).json({ success: false, message: "Unauthenticated" });
-        const socialAccount = await SocialAccount.findOne({
-            platform: "linkedin",
-            userId: targetUserId
-        }).lean();
-
-
-        // =================================================
-        // ACCOUNT NOT FOUND
-        // =================================================
-
-        if (!socialAccount) {
-
-            console.log(
-                "LinkedIn account not found in DB"
-            );
-
-
-            return res.status(404).json({
-
-                success: false,
-
-                message:
-                    "LinkedIn account not connected"
-
-            });
-
-        }
-
-
-        console.log(
-            "Social Account ID:",
-            socialAccount._id
-        );
-
-        console.log(
-            "LinkedIn User ID:",
-            socialAccount.platformUserId
-        );
-
-        console.log(
-            "Access Token Exists:",
-            Boolean(
-                socialAccount.accessToken
-            )
-        );
-
-
-        // =================================================
-        // ACCESS TOKEN CHECK
-        // =================================================
-
-        if (!socialAccount.accessToken) {
-
-            return res.status(401).json({
-
-                success: false,
-
-                message:
-                    "LinkedIn access token missing"
-
-            });
-
-        }
-
-
-        // =================================================
-        // CALL LINKEDIN USERINFO
-        // =================================================
-
-        const response =
-            await axios.get(
-
+            // Call LinkedIn userinfo with valid token
+            const response = await axios.get(
                 "https://api.linkedin.com/v2/userinfo",
-
                 {
-
                     headers: {
-
-                        Authorization:
-                            `Bearer ${socialAccount.accessToken}`
-
+                        Authorization: `Bearer ${accessToken}`
                     }
-
                 }
-
             );
 
+            const linkedinUser = response.data;
 
-        const linkedinUser =
-            response.data;
-
-
-        console.log(
-            "LinkedIn API Response:"
-        );
-
-        console.log(
-            linkedinUser
-        );
-
-
-        // =================================================
-        // RETURN DATA
-        // =================================================
+            return {
+                id: account._id,
+                platform: account.platform,
+                platformUserId: account.platformUserId,
+                name: linkedinUser.name,
+                given_name: linkedinUser.given_name,
+                family_name: linkedinUser.family_name,
+                email: linkedinUser.email || null,
+                picture: linkedinUser.picture || null,
+                locale: linkedinUser.locale || null
+            };
+        });
 
         return res.json({
-
             success: true,
-
-            message:
-                "LinkedIn account data fetched successfully",
-
-            account: {
-
-                id:
-                    socialAccount._id,
-
-                platform:
-                    socialAccount.platform,
-
-                platformUserId:
-                    socialAccount.platformUserId,
-
-                name:
-                    linkedinUser.name,
-
-                given_name:
-                    linkedinUser.given_name,
-
-                family_name:
-                    linkedinUser.family_name,
-
-                email:
-                    linkedinUser.email || null,
-
-                picture:
-                    linkedinUser.picture || null,
-
-                locale:
-                    linkedinUser.locale || null
-
-            }
-
+            message: "LinkedIn account data fetched successfully",
+            account: result
         });
+    } catch (error) {
+        console.error("LinkedIn Get Account Error:", error.response?.data || error.message);
 
-    }
-
-    catch (error) {
-
-        console.error(
-            "LinkedIn Get Account Error:"
-        );
-
-
-        console.error(
-            "STATUS:",
-            error.response?.status
-        );
-
-
-        console.error(
-            "DATA:",
-            error.response?.data
-        );
-
-
-        console.error(
-            "MESSAGE:",
-            error.message
-        );
-
-
-        // =================================================
-        // TOKEN INVALID / EXPIRED
-        // =================================================
-
-        if (
-            error.response?.status === 401
-        ) {
-
+        // Handle reauth required error
+        if (error.code === "LINKEDIN_REAUTH_REQUIRED") {
             return res.status(401).json({
-
                 success: false,
-
-                message:
-                    "LinkedIn access token is invalid or expired",
-
-                error:
-                    error.response?.data
-
+                code: "LINKEDIN_REAUTH_REQUIRED",
+                message: error.message,
+                requiresReconnect: true
             });
-
         }
 
+        if (error.code === "LINKEDIN_NOT_CONNECTED") {
+            return res.status(404).json({
+                success: false,
+                message: error.message
+            });
+        }
+
+        if (error.response?.status === 401) {
+            return res.status(401).json({
+                success: false,
+                message: "LinkedIn access token is invalid or expired",
+                error: error.response?.data
+            });
+        }
 
         return res.status(500).json({
-
             success: false,
-
-            message:
-                "Failed to fetch LinkedIn account",
-
-            error:
-                error.response?.data ||
-                error.message
-
+            message: "Failed to fetch LinkedIn account",
+            error: error.response?.data || error.message
         });
-
     }
-
 };

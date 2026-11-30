@@ -1,5 +1,5 @@
 import axios from "axios";
-import { getLinkedInAccount, recordPublishedPost } from "./helpers.js";
+import { getLinkedInAccount, recordPublishedPost, withTokenRefresh } from "./helpers.js";
 
 // ========================================
 // Create LinkedIn Image Post
@@ -46,98 +46,112 @@ export const createLinkedInImagePost = async (req, res) => {
             });
         }
 
-        const linkedInData = await getLinkedInAccount(req);
-        if (!linkedInData) {
-            return res.status(404).json({
-                success: false,
-                message: "LinkedIn account not connected"
+        const result = await withTokenRefresh(req, async (linkedInData) => {
+            const { account, author, accessToken, version, userId } = linkedInData;
+
+            // 1. Initialize image upload
+            const initRes = await axios.post(
+                "https://api.linkedin.com/rest/images?action=initializeUpload",
+                {
+                    initializeUploadRequest: {
+                        owner: author
+                    }
+                },
+                {
+                    headers: {
+                        Authorization: `Bearer ${accessToken}`,
+                        "LinkedIn-Version": version,
+                        "X-Restli-Protocol-Version": "2.0.0",
+                        "Content-Type": "application/json"
+                    }
+                }
+            );
+
+            const uploadData = initRes.data.value;
+            const uploadUrl = uploadData.uploadUrl;
+            const imageUrn = uploadData.image;
+
+            // 2. Upload binary to LinkedIn upload URL
+            await axios.put(uploadUrl, imageBuffer, {
+                headers: { "Content-Type": mimeType },
+                maxBodyLength: Infinity
             });
-        }
 
-        const { account, author, accessToken, version, userId } = linkedInData;
+            // 3. Create post referencing the uploaded image URN
+            const payload = {
+                author,
+                commentary: text.trim(),
+                visibility: "PUBLIC",
+                distribution: {
+                    feedDistribution: "MAIN_FEED",
+                    targetEntities: [],
+                    thirdPartyDistributionChannels: []
+                },
+                content: {
+                    media: {
+                        id: imageUrn,
+                        title: title,
+                        altText: title
+                    }
+                },
+                lifecycleState: "PUBLISHED"
+            };
 
-        // 1. Initialize image upload
-        const initRes = await axios.post(
-            "https://api.linkedin.com/rest/images?action=initializeUpload",
-            {
-                initializeUploadRequest: {
-                    owner: author
+            const postRes = await axios.post(
+                "https://api.linkedin.com/rest/posts",
+                payload,
+                {
+                    headers: {
+                        Authorization: `Bearer ${accessToken}`,
+                        "LinkedIn-Version": version,
+                        "X-Restli-Protocol-Version": "2.0.0",
+                        "Content-Type": "application/json"
+                    }
                 }
-            },
-            {
-                headers: {
-                    Authorization: `Bearer ${accessToken}`,
-                    "LinkedIn-Version": version,
-                    "X-Restli-Protocol-Version": "2.0.0",
-                    "Content-Type": "application/json"
-                }
-            }
-        );
+            );
 
-        const uploadData = initRes.data.value;
-        const uploadUrl = uploadData.uploadUrl;
-        const imageUrn = uploadData.image;
+            const postId = postRes.headers["x-restli-id"] || postRes.data?.id;
 
-        // 2. Upload binary to LinkedIn upload URL
-        await axios.put(uploadUrl, imageBuffer, {
-            headers: { "Content-Type": mimeType },
-            maxBodyLength: Infinity
-        });
+            await recordPublishedPost({
+                userId,
+                socialAccountId: account._id,
+                platformPostId: postId,
+                commentary: text.trim(),
+                postType: "image",
+                mediaUrls: imageSource ? [imageSource] : [],
+                content: payload
+            });
 
-        // 3. Create post referencing the uploaded image URN
-        const payload = {
-            author,
-            commentary: text.trim(),
-            visibility: "PUBLIC",
-            distribution: {
-                feedDistribution: "MAIN_FEED",
-                targetEntities: [],
-                thirdPartyDistributionChannels: []
-            },
-            content: {
-                media: {
-                    id: imageUrn,
-                    title: title,
-                    altText: title
-                }
-            },
-            lifecycleState: "PUBLISHED"
-        };
-
-        const postRes = await axios.post(
-            "https://api.linkedin.com/rest/posts",
-            payload,
-            {
-                headers: {
-                    Authorization: `Bearer ${accessToken}`,
-                    "LinkedIn-Version": version,
-                    "X-Restli-Protocol-Version": "2.0.0",
-                    "Content-Type": "application/json"
-                }
-            }
-        );
-
-        const postId = postRes.headers["x-restli-id"] || postRes.data?.id;
-
-        await recordPublishedPost({
-            userId,
-            socialAccountId: account._id,
-            platformPostId: postId,
-            commentary: text.trim(),
-            postType: "image",
-            mediaUrls: imageSource ? [imageSource] : [],
-            content: payload
+            return { postId, imageUrn, data: postRes.data };
         });
 
         return res.status(201).json({
             success: true,
             message: "LinkedIn image post published successfully",
-            postId,
-            imageUrn,
-            data: postRes.data
+            postId: result.postId,
+            imageUrn: result.imageUrn,
+            data: result.data
         });
     } catch (error) {
         console.error("LinkedIn Image Post Error:", error.response?.data || error.message);
+
+        // Handle reauth required error
+        if (error.code === "LINKEDIN_REAUTH_REQUIRED") {
+            return res.status(401).json({
+                success: false,
+                code: "LINKEDIN_REAUTH_REQUIRED",
+                message: error.message,
+                requiresReconnect: true
+            });
+        }
+
+        if (error.code === "LINKEDIN_NOT_CONNECTED") {
+            return res.status(404).json({
+                success: false,
+                message: error.message
+            });
+        }
+
         return res.status(error.response?.status || 500).json({
             success: false,
             message: "Failed to publish LinkedIn image post",

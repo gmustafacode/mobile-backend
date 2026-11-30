@@ -1,10 +1,10 @@
 import axios from "axios";
-import { getLinkedInAccount, recordPublishedPost } from "./helpers.js";
+import { getLinkedInAccount, recordPublishedPost, withTokenRefresh } from "./helpers.js";
 
 /**
  * Core function to upload and publish video to LinkedIn
  */
-export const publishLinkedInVideo = async ({
+const publishLinkedInVideo = async ({
     author,
     accessToken,
     version,
@@ -146,46 +146,60 @@ export const createLinkedInVideoPost = async (req, res) => {
             });
         }
 
-        const linkedInData = await getLinkedInAccount(req);
-        if (!linkedInData) {
-            return res.status(404).json({
-                success: false,
-                message: "LinkedIn account not connected"
-            });
-        }
+        const result = await withTokenRefresh(req, async (linkedInData) => {
+            const { account, author, accessToken, version: LINKEDIN_VERSION, userId } = linkedInData;
 
-        const { account, author, accessToken, version: LINKEDIN_VERSION, userId } = linkedInData;
-
-        const { postId, videoUrn } = await publishLinkedInVideo({
-            author,
-            accessToken: account.accessToken || accessToken,
-            version: LINKEDIN_VERSION,
-            commentary: text,
-            title: videoTitle,
-            buffer: videoBuffer,
-            size: videoSize
-        });
-
-        if (postId) {
-            await recordPublishedPost({
-                userId,
-                socialAccountId: account._id,
-                platformPostId: postId,
+            const { postId, videoUrn } = await publishLinkedInVideo({
+                author,
+                accessToken,
+                version: LINKEDIN_VERSION,
                 commentary: text,
-                postType: "video",
-                mediaUrls: [videoTitle],
-                content: { author, videoUrn }
+                title: videoTitle,
+                buffer: videoBuffer,
+                size: videoSize
             });
-        }
+
+            if (postId) {
+                await recordPublishedPost({
+                    userId,
+                    socialAccountId: account._id,
+                    platformPostId: postId,
+                    commentary: text,
+                    postType: "video",
+                    mediaUrls: [videoTitle],
+                    content: { author, videoUrn }
+                });
+            }
+
+            return { postId, videoUrn };
+        });
 
         return res.status(201).json({
             success: true,
             message: "LinkedIn video post published",
-            videoUrn,
-            postId
+            videoUrn: result.videoUrn,
+            postId: result.postId
         });
     } catch (error) {
         console.error("LinkedIn Video Error:", error.response?.data || error.message);
+
+        // Handle reauth required error
+        if (error.code === "LINKEDIN_REAUTH_REQUIRED") {
+            return res.status(401).json({
+                success: false,
+                code: "LINKEDIN_REAUTH_REQUIRED",
+                message: error.message,
+                requiresReconnect: true
+            });
+        }
+
+        if (error.code === "LINKEDIN_NOT_CONNECTED") {
+            return res.status(404).json({
+                success: false,
+                message: error.message
+            });
+        }
+
         return res.status(error.response?.status || 500).json({
             success: false,
             message: error.response?.data?.message || error.message || "Failed to publish LinkedIn video",

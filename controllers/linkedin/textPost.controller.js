@@ -1,5 +1,5 @@
 import axios from "axios";
-import { getLinkedInAccount, recordPublishedPost } from "./helpers.js";
+import { getLinkedInAccount, recordPublishedPost, withTokenRefresh } from "./helpers.js";
 
 // ========================================
 // Create LinkedIn Text Post
@@ -18,60 +18,74 @@ export const createLinkedInTextPost = async (req, res) => {
             });
         }
 
-        const linkedInData = await getLinkedInAccount(req);
-        if (!linkedInData) {
-            return res.status(404).json({
-                success: false,
-                message: "LinkedIn account not connected"
-            });
-        }
+        const result = await withTokenRefresh(req, async (linkedInData) => {
+            const { account, author, accessToken, version, userId } = linkedInData;
 
-        const { account, author, accessToken, version, userId } = linkedInData;
+            const payload = {
+                author,
+                commentary: text.trim(),
+                visibility: "PUBLIC",
+                distribution: {
+                    feedDistribution: "MAIN_FEED",
+                    targetEntities: [],
+                    thirdPartyDistributionChannels: []
+                },
+                lifecycleState: "PUBLISHED"
+            };
 
-        const payload = {
-            author,
-            commentary: text.trim(),
-            visibility: "PUBLIC",
-            distribution: {
-                feedDistribution: "MAIN_FEED",
-                targetEntities: [],
-                thirdPartyDistributionChannels: []
-            },
-            lifecycleState: "PUBLISHED"
-        };
-
-        const response = await axios.post(
-            "https://api.linkedin.com/rest/posts",
-            payload,
-            {
-                headers: {
-                    Authorization: `Bearer ${accessToken}`,
-                    "Content-Type": "application/json",
-                    "X-Restli-Protocol-Version": "2.0.0",
-                    "LinkedIn-Version": version
+            const response = await axios.post(
+                "https://api.linkedin.com/rest/posts",
+                payload,
+                {
+                    headers: {
+                        Authorization: `Bearer ${accessToken}`,
+                        "Content-Type": "application/json",
+                        "X-Restli-Protocol-Version": "2.0.0",
+                        "LinkedIn-Version": version
+                    }
                 }
-            }
-        );
+            );
 
-        const postId = response.headers["x-restli-id"] || response.data?.id;
+            const postId = response.headers["x-restli-id"] || response.data?.id;
 
-        await recordPublishedPost({
-            userId,
-            socialAccountId: account._id,
-            platformPostId: postId,
-            commentary: text.trim(),
-            postType: "text",
-            content: payload
+            await recordPublishedPost({
+                userId,
+                socialAccountId: account._id,
+                platformPostId: postId,
+                commentary: text.trim(),
+                postType: "text",
+                content: payload
+            });
+
+            return { postId, data: response.data };
         });
 
         return res.status(201).json({
             success: true,
             message: "LinkedIn text post published successfully",
-            postId,
-            data: response.data
+            postId: result.postId,
+            data: result.data
         });
     } catch (error) {
         console.error("LinkedIn Text Post Error:", error.response?.data || error.message);
+
+        // Handle reauth required error
+        if (error.code === "LINKEDIN_REAUTH_REQUIRED") {
+            return res.status(401).json({
+                success: false,
+                code: "LINKEDIN_REAUTH_REQUIRED",
+                message: error.message,
+                requiresReconnect: true
+            });
+        }
+
+        if (error.code === "LINKEDIN_NOT_CONNECTED") {
+            return res.status(404).json({
+                success: false,
+                message: error.message
+            });
+        }
+
         return res.status(error.response?.status || 500).json({
             success: false,
             message: "Failed to publish LinkedIn text post",
