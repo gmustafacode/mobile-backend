@@ -13,7 +13,7 @@ export const publishLinkedInVideo = async ({
     buffer,
     size
 }) => {
-    const LINKEDIN_VERSION = version || process.env.LINKEDIN_VERSION || "202601";
+    const LINKEDIN_VERSION = version || process.env.LINKEDIN_VERSION || "202611";
 
     // 1. Initialize
     const initializeResponse = await axios.post(

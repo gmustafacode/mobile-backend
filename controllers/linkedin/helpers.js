@@ -17,13 +17,16 @@ export async function getLinkedInAccount(req) {
         return null;
     }
 
-    const author = `urn:li:person:${account.platformUserId}`;
+    // Ensure author URN is properly formatted, avoiding double-prefixing
+    const author = account.platformUserId.startsWith("urn:li:person:")
+        ? account.platformUserId
+        : `urn:li:person:${account.platformUserId}`;
     return {
         account,
         userId,
         author,
         accessToken: account.accessToken,
-        version: process.env.LINKEDIN_VERSION || "202601"
+        version: process.env.LINKEDIN_VERSION || "202611"
     };
 }
 

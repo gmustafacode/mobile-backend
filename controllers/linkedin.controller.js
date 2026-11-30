@@ -83,6 +83,11 @@ export const linkedInCallback = async (req, res) => {
         );
 
         const { access_token, expires_in } = tokenResponse.data;
+        if (!access_token) {
+            const detail = tokenResponse.data?.error_description || tokenResponse.data?.error || "unknown error";
+            console.error("LinkedIn token exchange failed:", detail);
+            return res.redirect(`${frontendUrl}/dashboard/connect?error=${encodeURIComponent(`LinkedIn token exchange failed: ${detail}`)}`);
+        }
 
         // GET LINKEDIN PROFILE
         const userResponse = await axios.get(

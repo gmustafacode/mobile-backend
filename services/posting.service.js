@@ -68,8 +68,10 @@ export const publishPost = async (post) => {
 };
 
 const publishToLinkedIn = async (account, post, accessToken) => {
-    const personUrn = `urn:li:person:${account.platformUserId}`;
-    const version = process.env.LINKEDIN_VERSION || "202601";
+    const personUrn = account.platformUserId.startsWith("urn:li:")
+        ? account.platformUserId
+        : `urn:li:person:${account.platformUserId}`;
+    const version = process.env.LINKEDIN_VERSION || "202611";
     const mediaUrl = post.mediaUrl || (post.mediaUrls && post.mediaUrls[0]);
     const postType = (post.postType || "TEXT").toUpperCase();
 
