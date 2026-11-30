@@ -4,7 +4,7 @@ import { getLinkedInAccount, recordPublishedPost, withTokenRefresh } from "./hel
 /**
  * Core function to upload and publish video to LinkedIn
  */
-const publishLinkedInVideo = async ({
+export const publishLinkedInVideo = async ({
     author,
     accessToken,
     version,
