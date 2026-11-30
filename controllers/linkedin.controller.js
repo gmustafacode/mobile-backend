@@ -10,7 +10,7 @@ import { getLinkedInAccount, withTokenRefresh } from "./linkedin/helpers.js";
 // =====================================================
 
 const TEMP_USER_ID = "temp-user-001";
-const DEPLOYED_API_URL = "https://newproject-chi-gold.vercel.app";
+const DEPLOYED_API_URL = "https://mobile-backend-omega.vercel.app";
 const DEPLOYED_FRONTEND_URL = "https://myfrontend-bice.vercel.app";
 const linkedinRedirectUri =
     process.env.LINKEDIN_REDIRECT_URI ||
