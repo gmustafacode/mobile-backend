@@ -31,7 +31,7 @@ export const connectLinkedIn = (req, res) => {
             response_type: "code",
             client_id: process.env.LINKEDIN_CLIENT_ID,
             redirect_uri: linkedinRedirectUri,
-            scope: "openid profile email w_member_social offline_access",
+            scope: "openid profile email w_member_social",
             state: state
         });
 
