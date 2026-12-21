@@ -2,10 +2,52 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
 import connectDB from "./config/db.js";
 
 // Import Services (Cron Jobs)
 import "./services/scheduler.service.js";
+
+// Bootstrap SUPER_ADMIN on first startup
+import User from "./models/user.model.js";
+
+const bootstrapSuperAdmin = async () => {
+    try {
+        const superAdminEmail = process.env.SUPER_ADMIN_EMAIL;
+        const superAdminPassword = process.env.SUPER_ADMIN_PASSWORD;
+
+        if (!superAdminEmail || !superAdminPassword) {
+            console.log("SUPER_ADMIN env vars not set — skipping bootstrap");
+            return;
+        }
+
+        // Check if SUPER_ADMIN already exists
+        const existingAdmin = await User.findOne({ role: "SUPER_ADMIN" });
+        if (existingAdmin) {
+            console.log("SUPER_ADMIN already exists:", existingAdmin.email);
+            return;
+        }
+
+        // Hash password with bcrypt (same salt rounds as registration: 12)
+        const hashedPassword = await bcrypt.hash(superAdminPassword, 12);
+
+        // Create the SUPER_ADMIN user
+        const superAdmin = await User.create({
+            email: superAdminEmail,
+            password: hashedPassword,
+            role: "SUPER_ADMIN",
+            name: "Super Administrator",
+            workspace: { owner: "self", name: "Platform Admin Workspace" },
+            providers: [{ provider: "email", providerId: superAdminEmail }],
+            status: "active",
+        });
+
+        console.log("SUPER_ADMIN created successfully:", superAdmin.email, "role:", superAdmin.role);
+    } catch (error) {
+        console.error("SUPER_ADMIN bootstrap error:", error.message);
+        // Don't crash the server if bootstrap fails
+    }
+};
 
 // Import Core Feature Routes
 import authRoutes from "./routes/auth.routes.js";
@@ -108,6 +150,7 @@ app.use((err, req, res, next) => {
 // =====================================================
 const startServer = async () => {
     await connectDB();
+    await bootstrapSuperAdmin();
     app.listen(PORT, "0.0.0.0", () => {
         console.log(`Server running on port ${PORT}`);
         console.log(`Ready to accept LAN requests at http://0.0.0.0:${PORT}`);
