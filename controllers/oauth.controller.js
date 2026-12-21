@@ -2,6 +2,32 @@ import { OAuth2Client } from "google-auth-library";
 import jwt from "jsonwebtoken";
 import User from "../models/user.model.js";
 import axios from "axios";
+import { effectivePermissions } from "../lib/rbac.js";
+
+// Attach the user's workspace so every account belongs to exactly one
+// business workspace (the owner created it).
+async function ensureWorkspace(user) {
+    if (!user.workspace?.owner || user.workspace.owner === "self") {
+        user.workspace = { owner: user._id.toString(), name: user.name };
+        await user.save();
+    }
+}
+
+// User payload enriched with the effective RBAC context (role + permissions).
+function buildRbacUser(user) {
+    const { role, permissions } = effectivePermissions(user);
+    return {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        image: user.image,
+        providers: user.providers,
+        role,
+        permissions,
+        status: user.status || "active",
+        workspace: user.workspace || null,
+    };
+}
 
 const googleClient = new OAuth2Client(
     process.env.GOOGLE_CLIENT_ID,
@@ -58,6 +84,7 @@ export const googleAuth = async (req, res) => {
                 providers: [{ provider: "google", providerId: googleId }],
                 googleId,
             });
+            await ensureWorkspace(user);
         }
 
         const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
@@ -65,13 +92,7 @@ export const googleAuth = async (req, res) => {
         });
 
         res.status(200).json({
-            user: {
-                id: user._id,
-                name: user.name,
-                email: user.email,
-                image: user.image,
-                providers: user.providers,
-            },
+            user: buildRbacUser(user),
             token,
         });
     } catch (error) {
@@ -163,6 +184,7 @@ export const githubAuth = async (req, res) => {
                 providers: [{ provider: "github", providerId: githubId }],
                 githubId,
             });
+            await ensureWorkspace(user);
         }
 
         const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
@@ -170,13 +192,7 @@ export const githubAuth = async (req, res) => {
         });
 
         res.status(200).json({
-            user: {
-                id: user._id,
-                name: user.name,
-                email: user.email,
-                image: user.image,
-                providers: user.providers,
-            },
+            user: buildRbacUser(user),
             token,
         });
     } catch (error) {
@@ -233,13 +249,7 @@ export const getMe = async (req, res) => {
         const user = await User.findById(req.userId).select("-password").lean();
         if (!user) return res.status(404).json({ message: "User not found" });
         res.status(200).json({
-            user: {
-                id: user._id,
-                name: user.name,
-                email: user.email,
-                image: user.image,
-                providers: user.providers,
-            },
+            user: buildRbacUser(user),
         });
     } catch (error) {
         res.status(500).json({ message: "Failed to fetch user", error: error.message });

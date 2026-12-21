@@ -18,6 +18,8 @@ import analyticsRoutes from "./routes/analytics.routes.js";
 import preferenceRoutes from "./routes/preference.routes.js";
 import userRoutes from "./routes/user.routes.js";
 import webhookRoutes from "./routes/webhook.routes.js";
+import rbacRoutes from "./routes/rbac.routes.js";
+import teamRoutes from "./routes/team.routes.js";
 
 // Import Platform-Specific Social Routes (from Backend IMP)
 import linkedinRoutes from "./routes/linkedin.routes.js";
@@ -81,6 +83,8 @@ app.use("/api/media", mediaRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/webhooks", webhookRoutes);
+app.use("/api/rbac", rbacRoutes);
+app.use("/api/team", teamRoutes);
 
 // Mounting Social Platform Routes (from Backend IMP)
 app.use("/api/social/linkedin", linkedinRoutes);
