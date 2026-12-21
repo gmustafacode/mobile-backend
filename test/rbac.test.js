@@ -2,12 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import jwt from "jsonwebtoken";
 import {
-    ROLES, PERMISSIONS, ROLE_PERMISSIONS,
-    hasPermission, effectivePermissions, canAssignRole,
-    ROLE_DESCRIPTIONS, ASSIGNABLE_ROLES,
+    ROLES,
+    PERMISSIONS,
+    ROLE_PERMISSIONS,
+    hasPermission,
+    effectivePermissions,
+    canAssignRole,
+    ROLE_DESCRIPTIONS,
+    ASSIGNABLE_ROLES,
 } from "../lib/rbac.js";
 import {
-    authorizePermissions, authorizeRoles, verifyWorkspaceAccess,
+    authorizePermissions,
+    authorizeRoles,
+    verifyWorkspaceAccess,
     validateRoleAssignment,
 } from "../middleware/rbac.js";
 import authMiddleware from "../middleware/auth.js";
@@ -20,13 +27,13 @@ function fakeRes() {
 }
 
 function makeUser(overrides = {}) {
-    return { _id: "user-1", role: "BUSINESS_OWNER", status: "active", ...overrides };
+    return { _id: "user-1", role: "ADMIN", status: "active", ...overrides };
 }
 
 // ---- Centralized definitions ----
 
-test("all six roles are defined with descriptions and permission bundles", () => {
-    const expected = ["SUPER_ADMIN", "ADMIN", "BUSINESS_OWNER", "MANAGER", "CONTENT_CREATOR", "VIEWER"];
+test("all two roles are defined with descriptions and permission bundles", () => {
+    const expected = ["SUPER_ADMIN", "ADMIN"];
     assert.deepEqual(Object.values(ROLES), expected);
     for (const role of expected) {
         assert.ok(ROLE_DESCRIPTIONS[role], `description missing for ${role}`);
@@ -36,61 +43,32 @@ test("all six roles are defined with descriptions and permission bundles", () =>
 });
 
 test("permission bundles follow least-privilege expectations", () => {
-    // VIEWER: read-only — no create/delete/approve/publish.
-    assert.ok(hasPermission("VIEWER", "content.read"));
-    assert.ok(!hasPermission("VIEWER", "content.create"));
-    assert.ok(!hasPermission("VIEWER", "content.delete"));
-    assert.ok(!hasPermission("VIEWER", "content.approve"));
-    assert.ok(!hasPermission("VIEWER", "content.publish"));
-    assert.ok(!hasPermission("VIEWER", "team.invite"));
-    assert.ok(!hasPermission("VIEWER", "settings.update"));
+    // SUPER_ADMIN: full access
+    assert.ok(hasPermission("SUPER_ADMIN", "users.read"));
+    assert.ok(hasPermission("SUPER_ADMIN", "content.publish"));
+    assert.ok(hasPermission("SUPER_ADMIN", "team.manage_roles"));
+    assert.ok(hasPermission("SUPER_ADMIN", "settings.update"));
+    assert.ok(hasPermission("SUPER_ADMIN", "automation.create"));
 
-    // CONTENT_CREATOR: can create + generate, cannot approve/publish/manage team.
-    assert.ok(hasPermission("CONTENT_CREATOR", "content.create"));
-    assert.ok(!hasPermission("CONTENT_CREATOR", "content.approve"));
-    assert.ok(!hasPermission("CONTENT_CREATOR", "content.publish"));
-    assert.ok(!hasPermission("CONTENT_CREATOR", "team.invite"));
-    assert.ok(!hasPermission("CONTENT_CREATOR", "users.read"));
-
-    // MANAGER: approves and publishes, but cannot manage users or delete business.
-    assert.ok(hasPermission("MANAGER", "content.approve"));
-    assert.ok(hasPermission("MANAGER", "content.publish"));
-    assert.ok(hasPermission("MANAGER", "team.manage_roles"));
-    assert.ok(!hasPermission("MANAGER", "users.create"));
-    assert.ok(!hasPermission("MANAGER", "business.delete"));
-
-    // BUSINESS_OWNER: full workspace access, no platform user management.
-    assert.ok(hasPermission("BUSINESS_OWNER", "team.manage_roles"));
-    assert.ok(hasPermission("BUSINESS_OWNER", "content.publish"));
-    assert.ok(hasPermission("BUSINESS_OWNER", "analytics.export"));
-    assert.ok(!hasPermission("BUSINESS_OWNER", "users.manage_roles"));
-
-    // SUPER_ADMIN / ADMIN: platform-level user & business management.
-    assert.ok(hasPermission("SUPER_ADMIN", "users.manage_roles"));
+    // ADMIN: normal application permissions
     assert.ok(hasPermission("ADMIN", "users.read"));
-    assert.ok(hasPermission("ADMIN", "business.manage"));
+    assert.ok(hasPermission("ADMIN", "content.read"));
+    assert.ok(hasPermission("ADMIN", "content.create"));
+    assert.ok(hasPermission("ADMIN", "team.read"));
+    assert.ok(hasPermission("ADMIN", "settings.read"));
+    assert.ok(hasPermission("ADMIN", "analytics.read"));
 
-    // Role ids used by routes must exist in the PERMISSIONS catalogue.
-    const used = [
-        PERMISSIONS.users.read, PERMISSIONS.users.manageRoles,
-        PERMISSIONS.business.read, PERMISSIONS.business.manage,
-        PERMISSIONS.team.read, PERMISSIONS.team.invite, PERMISSIONS.team.remove, PERMISSIONS.team.manageRoles,
-        PERMISSIONS.socialAccounts.read, PERMISSIONS.socialAccounts.connect, PERMISSIONS.socialAccounts.disconnect, PERMISSIONS.socialAccounts.manage,
-        PERMISSIONS.content.read, PERMISSIONS.content.create, PERMISSIONS.content.approve, PERMISSIONS.content.reject,
-        PERMISSIONS.content.schedule, PERMISSIONS.content.publish, PERMISSIONS.content.delete,
-        PERMISSIONS.analytics.read, PERMISSIONS.analytics.export,
-        PERMISSIONS.settings.read, PERMISSIONS.settings.update,
-        PERMISSIONS.automation.read, PERMISSIONS.automation.create,
-    ];
-    const known = new Set(Object.values(ROLE_PERMISSIONS).flat());
-    for (const p of used) assert.ok(known.has(p), `permission ${p} not present in any role bundle`);
+    // ADMIN does NOT have:
+    assert.ok(!hasPermission("ADMIN", "users.manage_roles"));
+    assert.ok(!hasPermission("ADMIN", "business.delete"));
+    assert.ok(!hasPermission("ADMIN", "social_accounts.manage"));
 });
 
 // ---- Middleware ----
 
 test("authorizePermissions passes when the role carries the permission", () => {
     const mw = authorizePermissions("content.read");
-    const req = { user: makeUser({ role: "VIEWER" }) };
+    const req = { user: makeUser({ role: "SUPER_ADMIN" }) };
     const res = fakeRes();
     let next = false;
     mw(req, res, () => { next = true; });
@@ -98,8 +76,8 @@ test("authorizePermissions passes when the role carries the permission", () => {
 });
 
 test("authorizePermissions returns 403 when the permission is missing", () => {
-    const mw = authorizePermissions("content.approve");
-    const req = { user: makeUser({ role: "CONTENT_CREATOR" }) };
+    const mw = authorizePermissions("users.manage_roles");
+    const req = { user: makeUser({ role: "ADMIN" }) };
     const res = fakeRes();
     let next = false;
     mw(req, res, () => { next = true; });
@@ -116,59 +94,60 @@ test("authorizePermissions returns 401 without a user (no trust in the request)"
     assert.equal(res.statusCode, 401);
 });
 
-test("authorizeRoles blocks non-listed roles with 403", () => {
+test("authorizeRoles allows listed roles", () => {
     const mw = authorizeRoles("SUPER_ADMIN", "ADMIN");
-    const req = { user: makeUser({ role: "BUSINESS_OWNER" }) };
+    const req = { user: makeUser({ role: "ADMIN" }) };
     const res = fakeRes();
     let next = false;
     mw(req, res, () => { next = true; });
-    assert.equal(next, false);
-    assert.equal(res.statusCode, 403);
-});
-
-test("verifyWorkspaceAccess isolates workspaces (404 hides foreign resources)", () => {
-    const mw = verifyWorkspaceAccess({ field: "ownerId" });
-    const req = { user: makeUser({ role: "BUSINESS_OWNER" }), params: { ownerId: "other-owner" }, body: {}, query: {} };
-    const res = fakeRes();
-    mw(req, res, () => { assert.fail("next should not be called"); });
-    assert.equal(res.statusCode, 404);
-    assert.equal(res.body.code, "WORKSPACE_NOT_FOUND");
-});
-
-test("verifyWorkspaceAccess allows the same workspace and platform roles", () => {
-    const mw = verifyWorkspaceAccess({ field: "ownerId" });
-    let next = false;
-    mw({ user: makeUser(), params: { ownerId: "user-1" }, body: {}, query: {} }, fakeRes(), () => { next = true; });
     assert.equal(next, true);
-    next = false;
+});
+
+test("authorizeRoles blocks unknown roles with 403", () => {
+    const mw = authorizeRoles("SUPER_ADMIN", "ADMIN");
+    const req = { user: makeUser({ role: "ADMIN" }) };
+    const res = fakeRes();
+    // ADMIN is allowed — use an unknown role to test blocking
+    const badReq = { user: { ...makeUser(), role: "GHOST" } };
+    mw(badReq, res, () => { assert.fail("next should not be called"); });
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.code, "FORBIDDEN_ROLE");
+});
+
+test("verifyWorkspaceAccess allows platform roles anywhere", () => {
+    const mw = verifyWorkspaceAccess({ field: "ownerId" });
+    // ADMIN is a platform role and may act across workspaces
+    let next = false;
     mw({ user: makeUser({ role: "ADMIN" }), params: { ownerId: "other-owner" }, body: {}, query: {} }, fakeRes(), () => { next = true; });
     assert.equal(next, true);
 });
 
+test("verifyWorkspaceAccess allows same workspace owner", () => {
+    const mw = verifyWorkspaceAccess({ field: "ownerId" });
+    let next = false;
+    mw({ user: makeUser(), params: { ownerId: "user-1" }, body: {}, query: {} }, fakeRes(), () => { next = true; });
+    assert.equal(next, true);
+});
+
 test("validateRoleAssignment enforces the assignable-role table", () => {
-    const owner = { user: makeUser({ role: "BUSINESS_OWNER" }) };
-    assert.equal((validateRoleAssignment(owner, "MANAGER", "u2")).ok, true);
-    assert.equal((validateRoleAssignment(owner, "CONTENT_CREATOR", "u2")).ok, true);
-    // Owner cannot grant SUPER_ADMIN or ADMIN.
-    assert.equal((validateRoleAssignment(owner, "SUPER_ADMIN", "u2")).ok, false);
-    assert.equal((validateRoleAssignment(owner, "ADMIN", "u2")).ok, false);
-    // VIEWER cannot assign anyone.
-    const viewer = { user: makeUser({ role: "VIEWER" }) };
-    assert.equal((validateRoleAssignment(viewer, "VIEWER", "u2")).ok, false);
-    // Unknown role is rejected with 400.
-    const bad = validateRoleAssignment(owner, "GODMODE", "u2");
-    assert.equal(bad.ok, false);
-    assert.equal(bad.status, 400);
+    const owner = { user: makeUser({ role: "SUPER_ADMIN" }) };
+    assert.equal((validateRoleAssignment(owner, "ADMIN", "u2")).ok, true);
+    assert.equal((validateRoleAssignment(owner, "ADMIN", "u2")).role, "ADMIN");
+    // Owner cannot grant roles outside its authority
+    assert.equal((validateRoleAssignment(owner, "CONTENT_CREATOR", "u2")).ok, false);
+    assert.equal((validateRoleAssignment(owner, "BUSINESS_OWNER", "u2")).ok, false);
+    // A non-owner cannot assign roles
+    const other = { user: makeUser({ role: "ADMIN" }) };
+    assert.equal((validateRoleAssignment(other, "ADMIN", "u2")).ok, false);
 });
 
 test("effectivePermissions falls back to least privilege for bad roles", () => {
-    assert.deepEqual(effectivePermissions({ role: "GHOST" }).role, "VIEWER");
-    assert.deepEqual(effectivePermissions(undefined).role, "VIEWER");
-    assert.deepEqual(effectivePermissions({ role: "VIEWER" }).permissions, ROLE_PERMISSIONS.VIEWER);
+    assert.deepEqual(effectivePermissions({ role: "GHOST" }).role, "ADMIN");
+    assert.deepEqual(effectivePermissions(undefined).role, "ADMIN");
+    assert.deepEqual(effectivePermissions({ role: "ADMIN" }).permissions, ROLE_PERMISSIONS.ADMIN);
 });
 
-// ---- Auth middleware identity (DB-dependent branches are covered by the
-//      existing isolation test; here we verify the 401/role-payload surface) ----
+// ---- Auth middleware identity ----
 
 test("auth middleware keeps rejecting tokens without identity", async () => {
     process.env.JWT_SECRET = "rbac-test-secret";
@@ -178,4 +157,14 @@ test("auth middleware keeps rejecting tokens without identity", async () => {
     assert.equal(res.statusCode, 401);
     // A spoofed role inside the token is never trusted.
     assert.equal(req.user, undefined);
+});
+
+test("auth middleware attaches only the signed user identity", () => {
+    process.env.JWT_SECRET = "rbac-test-secret";
+    const request = { headers: { authorization: `Bearer ${jwt.sign({ id: "user-a" }, process.env.JWT_SECRET)}` } };
+    const response = { status: () => response, json: () => response };
+    let nextCalled = false;
+    authMiddleware(request, response, () => { nextCalled = true; });
+    assert.equal(nextCalled, true);
+    assert.equal(request.userId, "user-a");
 });

@@ -2,7 +2,7 @@ import { OAuth2Client } from "google-auth-library";
 import jwt from "jsonwebtoken";
 import User from "../models/user.model.js";
 import axios from "axios";
-import { effectivePermissions } from "../lib/rbac.js";
+import { ROLES, DEFAULT_ROLE, effectivePermissions } from "../lib/rbac.js";
 
 // Attach the user's workspace so every account belongs to exactly one
 // business workspace (the owner created it).

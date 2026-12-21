@@ -1,6 +1,7 @@
 import express from "express";
 import authMiddleware from "../middleware/auth.js";
 import { authorizePermissions } from "../middleware/rbac.js";
+import { verifyPlatformAccess } from "../middleware/platformAccess.js";
 import { PERMISSIONS } from "../lib/rbac.js";
 
 
@@ -138,30 +139,35 @@ router.get(
 router.post(
     "/post/image",
     authorizePermissions(PERMISSIONS.content.create),
+    verifyPlatformAccess('instagram'),
     createImagePost
 );
 
 router.post(
     "/post/video",
     authorizePermissions(PERMISSIONS.content.create),
+    verifyPlatformAccess('instagram'),
     createVideoPost
 );
 
 router.post(
     "/post/reel",
     authorizePermissions(PERMISSIONS.content.create),
+    verifyPlatformAccess('instagram'),
     createReelPost
 );
 
 router.post(
     "/post/carousel",
     authorizePermissions(PERMISSIONS.content.create),
+    verifyPlatformAccess('instagram'),
     createCarouselPost
 );
 
 router.post(
     "/post/story",
     authorizePermissions(PERMISSIONS.content.create),
+    verifyPlatformAccess('instagram'),
     createStory
 );
 

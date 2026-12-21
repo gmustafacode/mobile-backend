@@ -1,6 +1,7 @@
 import express from "express";
 import authMiddleware from "../middleware/auth.js";
 import { authorizePermissions } from "../middleware/rbac.js";
+import { verifyPlatformAccess } from "../middleware/platformAccess.js";
 import { PERMISSIONS } from "../lib/rbac.js";
 
 
@@ -130,6 +131,7 @@ router.use(authMiddleware);
 router.post(
     "/post/text",
     authorizePermissions(PERMISSIONS.content.create),
+    verifyPlatformAccess('linkedin'),
     createLinkedInTextPost
 );
 
@@ -143,6 +145,7 @@ router.post(
 router.post(
     "/post/article",
     authorizePermissions(PERMISSIONS.content.create),
+    verifyPlatformAccess('linkedin'),
     createLinkedInArticlePost
 );
 
@@ -157,6 +160,7 @@ router.post(
 router.post(
     "/post/image",
     authorizePermissions(PERMISSIONS.content.create),
+    verifyPlatformAccess('linkedin'),
     (req, res, next) => {
         upload.any()(req, res, (err) => {
             if (err) return next(err);
@@ -180,6 +184,7 @@ router.post(
 router.post(
     "/post/video",
     authorizePermissions(PERMISSIONS.content.create),
+    verifyPlatformAccess('linkedin'),
     (req, res, next) => {
         upload.any()(req, res, (err) => {
             if (err) return next(err);
@@ -203,6 +208,7 @@ router.post(
 router.post(
     "/post/document",
     authorizePermissions(PERMISSIONS.content.create),
+    verifyPlatformAccess('linkedin'),
     (req, res, next) => {
         upload.any()(req, res, (err) => {
             if (err) return next(err);

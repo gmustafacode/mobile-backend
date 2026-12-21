@@ -312,6 +312,18 @@ cron.schedule("* * * * *", async () => {
                 }
             } catch (err) {
                 console.error(`[Scheduler] Failed post ${post._id}:`, err.message);
+
+                // Platform maintenance: HOLD the job (do not retry forever).
+                // Keep the post pending for safe resume when the platform
+                // becomes ACTIVE. Do not increment retry counters or mark failed.
+                if (err?.code === "PLATFORM_MAINTENANCE" || /PLATFORM_MAINTENANCE/i.test(err?.message || "")) {
+                    post.status = "pending";
+                    post.lastError = `Held: ${err.message}`;
+                    await post.save();
+                    console.log(`[Scheduler] Post ${post._id} HELD due to platform maintenance. Will resume when active.`);
+                    continue;
+                }
+
                 const currentRetries = (post.retryCount || 0) + 1;
                 post.retryCount = currentRetries;
                 post.lastError = err.message;

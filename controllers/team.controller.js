@@ -28,7 +28,7 @@ export const getTeamMembers = async (req, res) => {
                 name: owner.name,
                 email: owner.email,
                 image: owner.image,
-                role: owner.role || ROLES.BUSINESS_OWNER,
+                role: owner.role || ROLES.ADMIN,
                 isOwner: true,
                 status: "active",
             });
@@ -42,7 +42,7 @@ export const getTeamMembers = async (req, res) => {
                 name: user?.name || row.email || "Invited member",
                 email: user?.email || row.email || null,
                 image: user?.image || null,
-                role: user?.role || row.role || ROLES.VIEWER,
+                role: user?.role || row.role || ROLES.ADMIN,
                 isOwner: false,
                 status: user ? "active" : row.status,
             });

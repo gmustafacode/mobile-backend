@@ -2,6 +2,7 @@ import express from "express";
 import multer from "multer";
 import authMiddleware from "../middleware/auth.js";
 import { authorizePermissions } from "../middleware/rbac.js";
+import { verifyPlatformAccess } from "../middleware/platformAccess.js";
 import { PERMISSIONS } from "../lib/rbac.js";
 
 import {
@@ -111,12 +112,14 @@ router.post(
 router.post(
     "/post/text",
     authorizePermissions(PERMISSIONS.content.create),
+    verifyPlatformAccess('facebook'),
     createTextPost
 );
 
 router.post(
     "/post/image",
     authorizePermissions(PERMISSIONS.content.create),
+    verifyPlatformAccess('facebook'),
     (req, res, next) => {
         upload.any()(req, res, (err) => {
             if (err) return next(err);
@@ -132,6 +135,7 @@ router.post(
 router.post(
     "/post/video",
     authorizePermissions(PERMISSIONS.content.create),
+    verifyPlatformAccess('facebook'),
     (req, res, next) => {
         upload.any()(req, res, (err) => {
             if (err) return next(err);

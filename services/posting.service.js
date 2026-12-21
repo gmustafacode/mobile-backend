@@ -2,14 +2,25 @@ import { decrypt } from "../utils/encryption.js";
 import axios from "axios";
 import SocialAccount from "../models/socialAccount.model.js";
 import { publishLinkedInVideo } from "../controllers/linkedin/videoPost.controller.js";
+import { isPlatformActive } from "../middleware/platformAccess.js";
 
 /**
  * Main function to route publishing logic based on platform
  */
 export const publishPost = async (post) => {
+    const platform = (post.platform || "linkedin").toLowerCase();
+
+    // Enforce global platform maintenance before any real API call.
+    // If the platform is in MAINTENANCE, throw a typed error so the
+    // caller can hold the job and retry later.
+    if (!(await isPlatformActive(platform))) {
+        const err = new Error(`PLATFORM_MAINTENANCE: ${platform} is temporarily under maintenance.`);
+        err.code = "PLATFORM_MAINTENANCE";
+        throw err;
+    }
+
     let account = null;
     const accountReference = post.socialAccountId;
-    const platform = (post.platform || accountReference?.platform || "linkedin").toLowerCase();
     const accountId = accountReference?._id || (typeof accountReference === "string" ? accountReference : null);
 
     if (accountId && post.userId) {

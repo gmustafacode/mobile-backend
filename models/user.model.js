@@ -36,5 +36,5 @@ const userSchema = new mongoose.Schema({
 userSchema.index({ 'providers.provider': 1, 'providers.providerId': 1 }, { unique: true, sparse: true });
 
 // Existing users keep working: on creation the schema default assigns
-// BUSINESS_OWNER when no role is supplied.
+// ADMIN when no role is supplied.
 export default mongoose.model("User", userSchema);

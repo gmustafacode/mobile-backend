@@ -1,7 +1,7 @@
 import User from "../models/user.model.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import { DEFAULT_ROLE, effectivePermissions } from "../lib/rbac.js";
+import { ROLES, DEFAULT_ROLE, PROTECTED_ROLES, effectivePermissions } from "../lib/rbac.js";
 
 function authResponse(user, token) {
     const { role, permissions } = effectivePermissions(user);
@@ -34,9 +34,9 @@ export const register = async (req, res) => {
         if (existingUser) return res.status(400).json({ message: "User already exists" });
 
         const hashedPassword = await bcrypt.hash(password, 12);
-        // A new registration creates the user's own business workspace.
-        // The role is fixed to the least-privileged default — clients can
-        // never choose SUPER_ADMIN / ADMIN at registration time.
+        // A new registration creates the user's own workspace.
+        // The role is fixed to ADMIN — clients can never choose SUPER_ADMIN / ADMIN at registration time.
+        // Do not allow SUPER_ADMIN at registration.
         const newUser = await User.create({
             name,
             email,

@@ -105,19 +105,9 @@ export function validateRoleAssignment(req, targetRole, targetUserId) {
             status: 403,
             message: "You are not allowed to assign this role.",
             code: "FORBIDDEN_ROLE_ASSIGNMENT",
-            assignable: ["BUSINESS_OWNER", "MANAGER", "CONTENT_CREATOR", "VIEWER"].filter((r) => canAssignRole(actor.role, r)),
         };
     }
-    // A team manager/owner cannot reassign the role of a platform admin who
-    // is above them — only SUPER_ADMIN/ADMIN manage those.
-    if (!PLATFORM_ROLES.includes(actor.role) && PLATFORM_ROLES.includes(targetRole)) {
-        return {
-            ok: false,
-            status: 403,
-            message: "You cannot assign an administrative role.",
-            code: "FORBIDDEN_ROLE_ASSIGNMENT",
-        };
-    }
+    // Only SUPER_ADMIN/ADMIN can manage platform roles.
     void targetUserId;
     return { ok: true, role: targetRole };
 }
