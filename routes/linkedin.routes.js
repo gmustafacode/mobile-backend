@@ -1,5 +1,7 @@
 import express from "express";
 import authMiddleware from "../middleware/auth.js";
+import { authorizePermissions } from "../middleware/rbac.js";
+import { PERMISSIONS } from "../lib/rbac.js";
 
 
 // =====================================================
@@ -127,6 +129,7 @@ router.use(authMiddleware);
 
 router.post(
     "/post/text",
+    authorizePermissions(PERMISSIONS.content.create),
     createLinkedInTextPost
 );
 
@@ -139,6 +142,7 @@ router.post(
 
 router.post(
     "/post/article",
+    authorizePermissions(PERMISSIONS.content.create),
     createLinkedInArticlePost
 );
 
@@ -152,6 +156,7 @@ router.post(
 
 router.post(
     "/post/image",
+    authorizePermissions(PERMISSIONS.content.create),
     (req, res, next) => {
         upload.any()(req, res, (err) => {
             if (err) return next(err);
@@ -174,6 +179,7 @@ router.post(
 
 router.post(
     "/post/video",
+    authorizePermissions(PERMISSIONS.content.create),
     (req, res, next) => {
         upload.any()(req, res, (err) => {
             if (err) return next(err);
@@ -196,6 +202,7 @@ router.post(
 
 router.post(
     "/post/document",
+    authorizePermissions(PERMISSIONS.content.create),
     (req, res, next) => {
         upload.any()(req, res, (err) => {
             if (err) return next(err);
@@ -208,7 +215,7 @@ router.post(
     createLinkedInDocumentPost
 );
 
-router.get("/me", getLinkedInProfile);
+router.get("/me", authorizePermissions(PERMISSIONS.socialAccounts.read), getLinkedInProfile);
 
 
 // =====================================================
@@ -221,6 +228,8 @@ router.get("/me", getLinkedInProfile);
 router.delete(
 
     "/post/:postId",
+
+    authorizePermissions(PERMISSIONS.content.delete),
 
     deleteLinkedInPost
 
@@ -238,6 +247,8 @@ router.get(
 
     "/analytics",
 
+    authorizePermissions(PERMISSIONS.analytics.read),
+
     getLinkedInFullAnalytics
 
 );
@@ -251,6 +262,8 @@ router.get(
 router.get(
 
     "/debug",
+
+    authorizePermissions(PERMISSIONS.settings.read, PERMISSIONS.business.manage),
 
     debugLinkedInAPIs
 

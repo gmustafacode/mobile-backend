@@ -1,6 +1,8 @@
 import express from "express";
 import multer from "multer";
 import authMiddleware from "../middleware/auth.js";
+import { authorizePermissions } from "../middleware/rbac.js";
+import { PERMISSIONS } from "../lib/rbac.js";
 import {
     searchUnsplash,
     searchPexels,
@@ -18,13 +20,14 @@ const upload = multer({
 });
 
 // Media search endpoints
-router.get("/unsplash", authMiddleware, searchUnsplash);
-router.get("/pexels", authMiddleware, searchPexels);
+router.get("/unsplash", authMiddleware, authorizePermissions(PERMISSIONS.content.read), searchUnsplash);
+router.get("/pexels", authMiddleware, authorizePermissions(PERMISSIONS.content.read), searchPexels);
 
 // Temporary media upload endpoint
 router.post(
     "/upload",
     authMiddleware,
+    authorizePermissions(PERMISSIONS.content.create),
     (req, res, next) => {
         upload.any()(req, res, (err) => {
             if (err) return next(err);
@@ -38,6 +41,6 @@ router.post(
 );
 
 // Manual cleanup endpoint
-router.delete("/temporary/:publicId", authMiddleware, cleanupTemporaryMedia);
+router.delete("/temporary/:publicId", authMiddleware, authorizePermissions(PERMISSIONS.content.delete), cleanupTemporaryMedia);
 
 export default router;

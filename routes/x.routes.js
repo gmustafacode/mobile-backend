@@ -1,5 +1,7 @@
 import express from "express";
 import authMiddleware from "../middleware/auth.js";
+import { authorizePermissions } from "../middleware/rbac.js";
+import { PERMISSIONS } from "../lib/rbac.js";
 
 
 // OAuth / Account
@@ -68,6 +70,7 @@ router.use(authMiddleware);
 
 router.get(
     "/me",
+    authorizePermissions(PERMISSIONS.socialAccounts.read),
     getXAccount
 );
 
@@ -78,6 +81,7 @@ router.get(
 
 router.post(
     "/post/text",
+    authorizePermissions(PERMISSIONS.content.create),
     createTextPost
 );
 
@@ -88,6 +92,7 @@ router.post(
 
 router.post(
     "/post/image",
+    authorizePermissions(PERMISSIONS.content.create),
     // multer middleware yahan add karenge
     // upload.single("image"),
     createImagePost
@@ -100,6 +105,7 @@ router.post(
 
 router.delete(
     "/post/:postId",
+    authorizePermissions(PERMISSIONS.content.delete),
     deletePost
 );
 
@@ -110,6 +116,7 @@ router.delete(
 
 router.get(
     "/analytics",
+    authorizePermissions(PERMISSIONS.analytics.read),
     getAnalytics
 );
 
@@ -120,6 +127,7 @@ router.get(
 
 router.get(
     "/debug",
+    authorizePermissions(PERMISSIONS.settings.read, PERMISSIONS.business.manage),
     debugX
 );
 

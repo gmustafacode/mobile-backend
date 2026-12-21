@@ -1,5 +1,7 @@
 import express from "express";
 import authMiddleware from "../middleware/auth.js";
+import { authorizePermissions } from "../middleware/rbac.js";
+import { PERMISSIONS } from "../lib/rbac.js";
 
 
 // OAuth
@@ -112,16 +114,19 @@ router.use(authMiddleware);
 
 router.get(
     "/account",
+    authorizePermissions(PERMISSIONS.socialAccounts.read),
     getAccount
 );
 
 router.get(
     "/media",
+    authorizePermissions(PERMISSIONS.content.read),
     getMedia
 );
 
 router.get(
     "/media/:mediaId",
+    authorizePermissions(PERMISSIONS.content.read),
     getSingleMedia
 );
 
@@ -132,26 +137,31 @@ router.get(
 
 router.post(
     "/post/image",
+    authorizePermissions(PERMISSIONS.content.create),
     createImagePost
 );
 
 router.post(
     "/post/video",
+    authorizePermissions(PERMISSIONS.content.create),
     createVideoPost
 );
 
 router.post(
     "/post/reel",
+    authorizePermissions(PERMISSIONS.content.create),
     createReelPost
 );
 
 router.post(
     "/post/carousel",
+    authorizePermissions(PERMISSIONS.content.create),
     createCarouselPost
 );
 
 router.post(
     "/post/story",
+    authorizePermissions(PERMISSIONS.content.create),
     createStory
 );
 
@@ -162,6 +172,7 @@ router.post(
 
 router.get(
     "/container/:containerId",
+    authorizePermissions(PERMISSIONS.content.read),
     getContainerStatus
 );
 
@@ -172,6 +183,7 @@ router.get(
 
 router.delete(
     "/post/:mediaId",
+    authorizePermissions(PERMISSIONS.content.delete),
     deleteInstagramPost
 );
 
@@ -182,21 +194,25 @@ router.delete(
 
 router.get(
     "/post/:mediaId/comments",
+    authorizePermissions(PERMISSIONS.content.read),
     getComments
 );
 
 router.post(
     "/post/:mediaId/comment",
+    authorizePermissions(PERMISSIONS.content.create),
     createComment
 );
 
 router.post(
     "/comment/:commentId/reply",
+    authorizePermissions(PERMISSIONS.content.create),
     replyToComment
 );
 
 router.delete(
     "/comment/:commentId",
+    authorizePermissions(PERMISSIONS.content.delete),
     deleteComment
 );
 
@@ -207,11 +223,13 @@ router.delete(
 
 router.get(
     "/analytics",
+    authorizePermissions(PERMISSIONS.analytics.read),
     getAccountAnalytics
 );
 
 router.get(
     "/analytics/media/:mediaId",
+    authorizePermissions(PERMISSIONS.analytics.read),
     getMediaAnalytics
 );
 
@@ -222,6 +240,7 @@ router.get(
 
 router.post(
     "/token/refresh",
+    authorizePermissions(PERMISSIONS.socialAccounts.manage),
     refreshInstagramToken
 );
 
@@ -232,6 +251,7 @@ router.post(
 
 router.get(
     "/debug",
+    authorizePermissions(PERMISSIONS.settings.read, PERMISSIONS.business.manage),
     debugInstagram
 );
 

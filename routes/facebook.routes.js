@@ -1,6 +1,8 @@
 import express from "express";
 import multer from "multer";
 import authMiddleware from "../middleware/auth.js";
+import { authorizePermissions } from "../middleware/rbac.js";
+import { PERMISSIONS } from "../lib/rbac.js";
 
 import {
     connectFacebook,
@@ -85,16 +87,19 @@ router.use(authMiddleware);
 
 router.get(
     "/account",
+    authorizePermissions(PERMISSIONS.socialAccounts.read),
     getFacebookAccount
 );
 
 router.get(
     "/pages",
+    authorizePermissions(PERMISSIONS.socialAccounts.read),
     getFacebookPages
 );
 
 router.post(
     "/sync-pages",
+    authorizePermissions(PERMISSIONS.socialAccounts.manage),
     getFacebookPages
 );
 
@@ -105,11 +110,13 @@ router.post(
 
 router.post(
     "/post/text",
+    authorizePermissions(PERMISSIONS.content.create),
     createTextPost
 );
 
 router.post(
     "/post/image",
+    authorizePermissions(PERMISSIONS.content.create),
     (req, res, next) => {
         upload.any()(req, res, (err) => {
             if (err) return next(err);
@@ -124,6 +131,7 @@ router.post(
 
 router.post(
     "/post/video",
+    authorizePermissions(PERMISSIONS.content.create),
     (req, res, next) => {
         upload.any()(req, res, (err) => {
             if (err) return next(err);
@@ -143,11 +151,13 @@ router.post(
 
 router.get(
     "/posts/:pageId",
+    authorizePermissions(PERMISSIONS.content.read),
     getPagePosts
 );
 
 router.get(
     "/post/:postId",
+    authorizePermissions(PERMISSIONS.content.read),
     getSinglePost
 );
 
@@ -158,6 +168,7 @@ router.get(
 
 router.delete(
     "/post/:postId",
+    authorizePermissions(PERMISSIONS.content.delete),
     deleteFacebookPost
 );
 
@@ -168,16 +179,19 @@ router.delete(
 
 router.get(
     "/post/:postId/comments",
+    authorizePermissions(PERMISSIONS.content.read),
     getComments
 );
 
 router.post(
     "/post/:postId/comment",
+    authorizePermissions(PERMISSIONS.content.create),
     createComment
 );
 
 router.delete(
     "/comment/:commentId",
+    authorizePermissions(PERMISSIONS.content.delete),
     deleteComment
 );
 
@@ -188,6 +202,7 @@ router.delete(
 
 router.get(
     "/analytics/:pageId",
+    authorizePermissions(PERMISSIONS.analytics.read),
     getFacebookAnalytics
 );
 

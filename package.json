@@ -8,8 +8,9 @@
     "start": "node index.js",
     "dev": "nodemon index.js",
     "build": "node scripts/build-check.js",
-    "test": "npm run test:isolation",
-    "test:isolation": "node --test test/isolation.test.js"
+    "test": "node --test test/isolation.test.js test/rbac.test.js",
+    "test:isolation": "node --test test/isolation.test.js",
+    "test:rbac": "node --test test/rbac.test.js"
   },
   "dependencies": {
     "axios": "^1.6.0",
