@@ -10,7 +10,10 @@ import {
 // =====================================================
 export const authorizeRoles = (...roles) => (req, res, next) => {
     if (!req.user) return res.status(401).json({ message: "Unauthenticated" });
-    if (!roles.includes(req.user.role)) {
+    // Resolve the effective role so legacy/missing stored roles fall back to
+    // ADMIN (the documented behavior of effectivePermissions), not to 403.
+    const effectiveRole = isValidRole(req.user.role) ? req.user.role : ROLES.ADMIN;
+    if (!roles.includes(effectiveRole)) {
         return res.status(403).json({ message: "You do not have access to this resource.", code: "FORBIDDEN_ROLE" });
     }
     next();
@@ -23,7 +26,11 @@ export const authorizeRoles = (...roles) => (req, res, next) => {
 // =====================================================
 export const authorizePermissions = (...permissions) => (req, res, next) => {
     if (!req.user) return res.status(401).json({ message: "Unauthenticated" });
-    if (permissions.some((p) => hasPermission(req.user.role, p))) return next();
+    // Use the effective role (legacy/missing roles fall back to ADMIN) so a
+    // stale stored role never locks the user out of routes their role
+    // effectively grants.
+    const { role: effectiveRole, permissions: effectivePerms } = effectivePermissions(req.user);
+    if (effectivePerms.some((p) => permissions.includes(p))) return next();
     return res.status(403).json({
         message: "You are not authorized to perform this action.",
         code: "FORBIDDEN_PERMISSION",
