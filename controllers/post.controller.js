@@ -6,8 +6,6 @@ import SocialAccount from "../models/socialAccount.model.js";
 import { getLinkedInAccount } from "./linkedin/helpers.js";
 import { getFacebookAccount, getFacebookPageToken } from "./facebook/helpers.js";
 import { publishPost } from "../services/posting.service.js";
-import { isPlatformActive } from "../middleware/platformAccess.js";
-import PlatformConfiguration from "../models/platformConfiguration.model.js";
 import { publishLinkedInVideo } from "./linkedin/videoPost.controller.js";
 
 // ─── Helper: normalize a post doc into a clean frontend shape ─────────────
@@ -406,28 +404,6 @@ export const publishPostNow = async (req, res) => {
         }
 
         const platforms = post.platforms || [post.platform || "linkedin"];
-
-        // Enforce global platform maintenance on the immediate-publish path too
-        // (scheduled posts are already gated inside publishPost). Frozen
-        // platforms keep their posts safely in the queue; nothing is deleted.
-        const heldPlatforms = [];
-        for (const plt of platforms) {
-            if (!plt || plt === "general") continue;
-            if (!(await isPlatformActive(plt))) {
-                const cfg = await PlatformConfiguration.findOne({ platform: plt }).lean();
-                heldPlatforms.push(cfg?.maintenanceMessage ? `${plt} (${cfg.maintenanceMessage})` : plt);
-            }
-        }
-        if (heldPlatforms.length > 0) {
-            post.status = "queued";
-            post.lastError = `Held: ${heldPlatforms.join(", ")} under maintenance`;
-            await post.save();
-            const holdErr = new Error(`Publishing held: ${heldPlatforms.join(", ")} is temporarily under maintenance. Your post stays in the queue and will be available again when the platform is re-activated.`);
-            holdErr.code = "PLATFORM_MAINTENANCE";
-            holdErr.status = 503;
-            throw holdErr;
-        }
-
         const publishedPostIds = {};
         const successMessages = [];
 
@@ -510,14 +486,7 @@ export const publishPostNow = async (req, res) => {
                 }
             } catch (liErr) {
                 console.error("LinkedIn publish error in publishPostNow:", liErr.response?.data || liErr.message);
-                const liGraphMsg = liErr.response?.data?.message || liErr.message;
-                const wrapped = new Error(liErr.code ? liGraphMsg : "LinkedIn publishing failed: " + liGraphMsg);
-                if (liErr.code) {
-                    wrapped.code = liErr.code;
-                    wrapped.requiresReconnect = true;
-                    wrapped.status = 401;
-                }
-                throw wrapped;
+                throw new Error("LinkedIn publishing failed: " + (liErr.response?.data?.message || liErr.message));
             }
         }
 
@@ -525,13 +494,6 @@ export const publishPostNow = async (req, res) => {
         if (platforms.includes("facebook") || post.platform === "facebook") {
             try {
                 const fbData = await getFacebookAccount(req);
-                if (!fbData) {
-                    const fbErr = new Error("No Facebook account connected. Connect a Facebook account in the Connected screen, then publish again.");
-                    fbErr.code = "FACEBOOK_REAUTH_REQUIRED";
-                    fbErr.requiresReconnect = true;
-                    fbErr.status = 401;
-                    throw fbErr;
-                }
                 if (fbData) {
                     const { pageId, pageAccessToken, pageName } = getFacebookPageToken(fbData, post.targetId);
                     const graphUrl = `https://graph.facebook.com/${process.env.FACEBOOK_API_VERSION || "v25.0"}`;
@@ -580,22 +542,7 @@ export const publishPostNow = async (req, res) => {
                 }
             } catch (fbErr) {
                 console.error("Facebook publish error in publishPostNow:", fbErr.response?.data || fbErr.message);
-                const graphErr = fbErr.response?.data?.error;
-                const graphCode = graphErr?.code;
-                const isTokenProblem =
-                    [190, 200, 2003, 100].includes(graphCode) ||
-                    /expired|invalid (page )?access token|requires the extended permissions|No Facebook Page found|Page Access Token missing/i.test(fbErr.message || "");
-                const wrapped = new Error(
-                    graphErr?.message || fbErr.message || "Facebook publishing failed");
-                if (isTokenProblem) {
-                    // Stale/missing Page token or no Page connected — the account
-                    // needs reconnection/sync. Surface it as a reauth so the
-                    // client keeps its CortexAI session and prompts to reconnect.
-                    wrapped.code = "FACEBOOK_REAUTH_REQUIRED";
-                    wrapped.requiresReconnect = true;
-                    wrapped.status = 401;
-                }
-                throw wrapped;
+                throw new Error("Facebook publishing failed: " + (fbErr.response?.data?.error?.message || fbErr.message));
             }
         }
 
@@ -612,10 +559,10 @@ export const publishPostNow = async (req, res) => {
         });
     } catch (error) {
         console.error("publishPostNow error:", error.response?.data || error.message);
-        const payload = { success: false, message: error.message };
-        if (error.code) payload.code = error.code;
-        if (error.requiresReconnect) payload.requiresReconnect = true;
-        return res.status(error.status || 500).json(payload);
+        return res.status(500).json({
+            success: false,
+            message: error.message
+        });
     }
 };
 
