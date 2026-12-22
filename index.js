@@ -130,6 +130,7 @@ app.use("/api/webhooks", webhookRoutes);
 app.use("/api/rbac", rbacRoutes);
 app.use("/api/team", teamRoutes);
 app.use("/api/platform", platformRoutes);
+app.use("/api/admin/platforms", platformRoutes);
 
 // Mounting Social Platform Routes (from Backend IMP)
 app.use("/api/social/linkedin", linkedinRoutes);
