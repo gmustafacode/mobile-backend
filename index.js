@@ -8,6 +8,9 @@ import connectDB from "./config/db.js";
 // Import Services (Cron Jobs)
 import "./services/scheduler.service.js";
 
+// Ensure every supported platform has a status row on boot
+import { ensurePlatformConfigs } from "./middleware/platformAccess.js";
+
 // Bootstrap SUPER_ADMIN on first startup
 import User from "./models/user.model.js";
 
@@ -63,6 +66,7 @@ import webhookRoutes from "./routes/webhook.routes.js";
 import rbacRoutes from "./routes/rbac.routes.js";
 import teamRoutes from "./routes/team.routes.js";
 import platformRoutes from "./routes/platform.routes.js";
+import adminRoutes from "./routes/admin.routes.js";
 
 // Import Platform-Specific Social Routes (from Backend IMP)
 import linkedinRoutes from "./routes/linkedin.routes.js";
@@ -129,6 +133,7 @@ app.use("/api/webhooks", webhookRoutes);
 app.use("/api/rbac", rbacRoutes);
 app.use("/api/team", teamRoutes);
 app.use("/api/platform", platformRoutes);
+app.use("/api/admin", adminRoutes);
 
 // Mounting Social Platform Routes (from Backend IMP)
 app.use("/api/social/linkedin", linkedinRoutes);
@@ -151,6 +156,7 @@ app.use((err, req, res, next) => {
 const startServer = async () => {
     await connectDB();
     await bootstrapSuperAdmin();
+    await ensurePlatformConfigs();
     app.listen(PORT, "0.0.0.0", () => {
         console.log(`Server running on port ${PORT}`);
         console.log(`Ready to accept LAN requests at http://0.0.0.0:${PORT}`);
