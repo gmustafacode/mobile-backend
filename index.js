@@ -63,6 +63,7 @@ import webhookRoutes from "./routes/webhook.routes.js";
 import rbacRoutes from "./routes/rbac.routes.js";
 import teamRoutes from "./routes/team.routes.js";
 import platformRoutes from "./routes/platform.routes.js";
+import { ensurePlatformConfigs } from "./controllers/platform.controller.js";
 
 // Import Platform-Specific Social Routes (from Backend IMP)
 import linkedinRoutes from "./routes/linkedin.routes.js";
@@ -151,6 +152,7 @@ app.use((err, req, res, next) => {
 const startServer = async () => {
     await connectDB();
     await bootstrapSuperAdmin();
+    await ensurePlatformConfigs();
     app.listen(PORT, "0.0.0.0", () => {
         console.log(`Server running on port ${PORT}`);
         console.log(`Ready to accept LAN requests at http://0.0.0.0:${PORT}`);
