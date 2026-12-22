@@ -5,7 +5,15 @@ export const getConnectedAccounts = async (req, res) => {
     try {
         const userId = req.userId?.toString();
         if (!userId) return res.status(401).json({ message: "Unauthenticated" });
-        const accounts = await SocialAccount.find({ userId }).lean();
+
+        // SUPER_ADMIN can see all accounts (active + inactive/expired)
+        // ADMIN can only see active accounts
+        const filter = {};
+        if (req.user.role !== 'SUPER_ADMIN') {
+            filter.status = 'active';
+        }
+
+        const accounts = await SocialAccount.find({ userId, ...filter }).lean();
 
         const normalized = accounts.map(acc => ({
             _id: acc._id,
@@ -14,7 +22,8 @@ export const getConnectedAccounts = async (req, res) => {
             name: acc.name,
             email: acc.email,
             picture: acc.picture || acc.profileImage,
-            isActive: true,
+            isActive: acc.status === 'active',
+            status: acc.status,
             connectedAt: acc.createdAt || new Date().toISOString()
         }));
 
