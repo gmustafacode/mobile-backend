@@ -9,7 +9,14 @@ import {
 // authenticateUser so req.user exists.
 // =====================================================
 export const authorizeRoles = (...roles) => (req, res, next) => {
-    if (!req.user) return res.status(401).json({ message: "Unauthenticated" });
+    if (!req.user) {
+        // JWT verified but the user document could not be loaded (DB not
+        // ready during a cold start / deploy window). Return 503 so clients
+        // keep their token and can retry — a 401 here would wipe the
+        // session on the mobile app.
+        if (req.userId) return res.status(503).json({ message: "Service temporarily unavailable", code: "DB_UNAVAILABLE", retryable: true });
+        return res.status(401).json({ message: "Unauthenticated" });
+    }
     // Resolve the effective role so legacy/missing stored roles fall back to
     // ADMIN (the documented behavior of effectivePermissions), not to 403.
     const effectiveRole = isValidRole(req.user.role) ? req.user.role : ROLES.ADMIN;
@@ -25,7 +32,12 @@ export const authorizeRoles = (...roles) => (req, res, next) => {
 // least one of the given permissions (any-of).
 // =====================================================
 export const authorizePermissions = (...permissions) => (req, res, next) => {
-    if (!req.user) return res.status(401).json({ message: "Unauthenticated" });
+    if (!req.user) {
+        // See authorizeRoles: verified JWT but no user document (DB not
+        // ready). 503 keeps the client session intact instead of wiping it.
+        if (req.userId) return res.status(503).json({ message: "Service temporarily unavailable", code: "DB_UNAVAILABLE", retryable: true });
+        return res.status(401).json({ message: "Unauthenticated" });
+    }
     // Use the effective role (legacy/missing roles fall back to ADMIN) so a
     // stale stored role never locks the user out of routes their role
     // effectively grants.

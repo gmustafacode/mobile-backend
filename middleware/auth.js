@@ -28,6 +28,12 @@ const authMiddleware = async (req, res, next) => {
                 return res.status(403).json({ message: "Account is suspended. Contact your administrator.", code: "ACCOUNT_SUSPENDED" });
             }
             req.user = user;
+        } else {
+            // JWT is valid but the DB is not connected yet (Vercel cold start /
+            // deploy window). The token must NOT be treated as invalid — the
+            // client wipes its session on 401. 503 tells it to keep the
+            // token and retry in a few seconds.
+            return res.status(503).json({ message: "Service temporarily unavailable", code: "DB_UNAVAILABLE", retryable: true });
         }
         next();
     } catch (error) {
